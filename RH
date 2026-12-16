@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal GEDEP 2.0 - GOINFRA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        .tab-content { display: none; }
+        .tab-content.active { display: flex; flex-direction: column; }
+        .breath-circle { transition: transform 1s ease-in-out; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+
+        /* ================= MÓDULO RESPONSIVO ================= */
+        #containerAtalhos .grid {
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 185px), 1fr)) !important;
+        }
+        /* Ocultos por padrão em telas grandes para não bloquear cliques */
+        #barra-responsiva, #backdrop-menu { display: none; }
+
+        @media (max-width: 768px) {
+            body { flex-direction: column !important; }
+            #barra-responsiva { display: flex; }
+            aside {
+                position: fixed !important;
+                inset: 0 auto 0 0;
+                width: min(240px, 90vw) !important;
+                z-index: 50;
+                transform: translateX(-100%);
+                transition: transform 0.2s ease;
+                box-shadow: 4px 0 20px rgba(15, 23, 42, 0.15);
+            }
+            body.menu-aberto aside { transform: translateX(0); }
+            body.menu-aberto #backdrop-menu { display: block; }
+            main { padding: 0.75rem !important; width: 100%; }
+            #atalhos > div:first-child > div:last-child { width: 100%; }
+            #buscaAtalhos { flex: 1; min-width: 0; width: 100%; }
+        }
+
+        @media (max-width: 340px) {
+            main { padding: 0.5rem !important; }
+            #atalhos h2 { font-size: 0.95rem !important; }
+            #atalhos > div:first-child p, .atalho-card p { display: none !important; }
+            .atalho-card { padding: 0.45rem 0.55rem !important; gap: 0.5rem !important; }
+            .atalho-card > div:first-child { width: 1.75rem !important; height: 1.75rem !important; font-size: 0.9rem !important; }
+            aside .grid-cols-2 { grid-template-columns: 1fr !important; }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex overflow-hidden font-sans">
+
+    <!-- Barra Responsiva (Topo) -->
+    <div id="barra-responsiva" class="bg-white border-b border-slate-200 px-3 py-2 items-center justify-between shrink-0 z-30">
+        <button onclick="document.body.classList.toggle('menu-aberto')" class="px-2 py-1 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-bars"></i> Menu
+        </button>
+        <span class="text-xs font-bold text-blue-800 truncate"><i class="fa-solid fa-users-gear mr-1"></i>Portal GEDEP</span>
+    </div>
+
+    <!-- Fundo escuro do Menu Responsivo -->
+    <div id="backdrop-menu" class="fixed inset-0 bg-slate-900/40 z-40" onclick="document.body.classList.remove('menu-aberto')"></div>
+
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Menu Lateral -->
+    <aside class="w-60 bg-white border-r border-slate-200 flex flex-col shrink-0">
+        <div class="p-4 border-b border-slate-200">
+            <div class="flex items-center justify-between">
+                <h1 class="text-base font-bold text-blue-800 flex items-center gap-2"><i class="fa-solid fa-users-gear"></i> Portal GEDEP</h1>
+                <span class="text-[10px] font-bold bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">v2.0</span>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-0.5">Gestão e Desenv. de Pessoas</p>
+        </div>
+        <nav class="flex-1 p-2.5 space-y-1 overflow-y-auto" id="nav-menu"></nav>
+        <div class="p-3 border-t border-slate-200 bg-slate-50 space-y-1.5">
+            <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold text-slate-400 uppercase">Backup</span>
+                <span id="badge-backup" class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">Sem backup</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1 text-[11px]">
+                <button onclick="exportarPlanilha()" class="py-1.5 rounded bg-white border border-slate-200 hover:bg-green-50 text-slate-700 font-medium"><i class="fa-solid fa-file-excel text-green-600"></i> Excel</button>
+                <label class="py-1.5 rounded bg-white border border-slate-200 hover:bg-blue-50 text-slate-700 font-medium text-center cursor-pointer"><i class="fa-solid fa-upload text-blue-600"></i> Importar<input type="file" accept=".xlsx,.xls" class="hidden" onchange="importarPlanilha(event)"></label>
+                <button onclick="exportarJSON()" class="py-1.5 rounded bg-white border border-slate-200 hover:bg-indigo-50 text-slate-700 font-medium"><i class="fa-solid fa-download text-indigo-600"></i> JSON</button>
+                <label class="py-1.5 rounded bg-white border border-slate-200 hover:bg-indigo-50 text-slate-700 font-medium text-center cursor-pointer"><i class="fa-solid fa-rotate-left text-indigo-600"></i> Restaurar<input type="file" accept=".json" class="hidden" onchange="importarJSON(event)"></label>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Área Principal -->
+    <main class="flex-1 p-6 overflow-y-auto">
+        <!-- 1. ATALHOS -->
+        <section id="atalhos" class="tab-content active max-w-7xl mx-auto h-full">
+            <div class="flex flex-wrap justify-between items-end mb-4 border-b pb-3 gap-3">
+                <div>
+                    <h2 class="text-xl font-bold">Sistemas e Atalhos</h2>
+                    <p class="text-slate-500 text-xs">Use a <strong>Letra</strong> (nesta aba), <strong>Alt+Letra</strong> (global) ou <strong>/</strong> para buscar. Clique em ★ para favoritar.</p>
+                </div>
+                <div class="flex gap-2">
+                    <input id="buscaAtalhos" onkeyup="filtrarGridAtalhos()" placeholder="Filtrar ( / )..." class="px-3 py-1.5 text-xs border rounded-lg outline-none focus:ring-2 focus:ring-blue-500">
+                    <button onclick="abrirModal('modalAtalho')" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">+ Link</button>
+                </div>
+            </div>
+            <div id="containerAtalhos" class="space-y-5 pb-8"></div>
+        </section>
+
+        <!-- 2. AGENDA & SEI -->
+        <section id="agenda" class="tab-content max-w-7xl mx-auto h-full">
+            <div class="flex flex-wrap justify-between items-end mb-4 border-b pb-3 gap-2">
+                <div>
+                    <h2 class="text-xl font-bold">Agenda & Prazos SEI</h2>
+                    <p class="text-slate-500 text-xs">Controle prazos processuais, despachos e tarefas com cópia rápida de SEI.</p>
+                </div>
+                <div id="filtros-agenda" class="flex flex-wrap gap-1"></div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-1 min-h-0">
+                <div class="lg:col-span-3 flex flex-col gap-3 min-h-0">
+                    <div class="bg-white p-2 rounded-xl border grid grid-cols-1 md:grid-cols-12 gap-2">
+                        <input type="date" id="agData" class="md:col-span-2 px-2 py-1.5 border rounded text-xs">
+                        <input type="time" id="agHora" class="md:col-span-2 px-2 py-1.5 border rounded text-xs">
+                        <select id="agTipo" class="md:col-span-2 px-2 py-1.5 border rounded text-xs bg-white">
+                            <option>Prazo SEI</option><option>Despacho / Doc</option><option>Reunião</option><option>Atendimento</option><option>Tarefa Interna</option><option>Outros</option>
+                        </select>
+                        <input id="agSei" placeholder="Nº SEI..." class="md:col-span-2 px-2 py-1.5 border rounded text-xs font-mono">
+                        <div class="md:col-span-4 flex gap-1">
+                            <input id="agTitulo" placeholder="Descrição da demanda..." class="flex-1 px-2 py-1.5 border rounded text-xs">
+                            <button onclick="adicionarAgendamento()" class="bg-blue-600 text-white px-3 rounded text-xs font-bold">+</button>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-xl border flex-1 overflow-y-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="sticky top-0 bg-slate-50 border-b text-[10px] uppercase text-slate-500">
+                                <tr><th class="p-2.5 w-8 text-center">✓</th><th class="p-2.5 w-28">Data</th><th class="p-2.5 w-28">Tipo</th><th class="p-2.5 w-40">SEI</th><th class="p-2.5">Demanda</th><th class="p-2.5 w-8"></th></tr>
+                            </thead>
+                            <tbody id="tabelaAgendamentos" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="flex flex-col gap-3">
+                    <div id="kpis-agenda" class="grid grid-cols-2 gap-2"></div>
+                    <div class="bg-white rounded-xl border flex-1 flex flex-col min-h-[200px]">
+                        <div class="p-2.5 border-b bg-slate-50 text-xs font-bold">Próximos 7 Dias</div>
+                        <div id="lista-proximos" class="p-2.5 space-y-2 overflow-y-auto flex-1 text-xs"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. MINUTAS & VALIDADOR -->
+        <section id="minutas" class="tab-content max-w-7xl mx-auto h-full">
+            <div class="mb-4 border-b pb-3">
+                <h2 class="text-xl font-bold">Minutas Rápidas & Validador Pré-SEI</h2>
+                <p class="text-slate-500 text-xs">Modelos GI-GEDEP, código de rastreio e checagem de siglas, numeração e termos evitados.</p>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0 pb-2">
+                <div class="lg:col-span-4 bg-white rounded-xl border flex flex-col overflow-hidden">
+                    <div class="p-3 border-b bg-slate-50 text-xs font-bold uppercase">Modelos Institucionais</div>
+                    <div id="lista-snippets" class="p-2.5 space-y-2 overflow-y-auto flex-1"></div>
+                </div>
+                <div class="lg:col-span-8 flex flex-col gap-3 min-h-0">
+                    <div class="bg-white p-2.5 rounded-xl border flex flex-wrap items-center gap-2 text-xs">
+                        <input id="metaAutor" value="ANDRE" oninput="atualizarMetadado()" class="w-20 px-2 py-1 border rounded font-mono uppercase">
+                        <select id="metaAto" onchange="atualizarMetadado()" class="px-2 py-1 border rounded bg-white">
+                            <option value="DESP">DESP</option><option value="CESSAO">CESSAO</option><option value="LICCAP">LICCAP</option><option value="BHORAS">BHORAS</option><option value="CORREC">CORREC</option>
+                        </select>
+                        <select id="metaDestino" onchange="atualizarMetadado()" class="px-2 py-1 border rounded bg-white">
+                            <option value="DGI">Dest: DGI</option><option value="DEB">Dest: DEB</option><option value="CFF">Dest: CFF</option><option value="FOP">Dest: FOP</option><option value="CGE">Dest: CGE</option>
+                        </select>
+                        <code id="metaPreview" class="flex-1 bg-slate-100 px-2 py-1 rounded font-mono text-[11px] truncate"></code>
+                        <button onclick="copiarMetadado(false)" class="px-2 py-1 bg-slate-100 rounded hover:bg-slate-200" title="Copiar código"><i class="fa-regular fa-copy"></i></button>
+                        <button onclick="copiarMetadado(true)" class="px-2 py-1 bg-indigo-50 text-indigo-700 rounded font-semibold">+ Minuta</button>
+                    </div>
+                    <div class="bg-white rounded-xl border flex-1 flex flex-col overflow-hidden">
+                        <div class="px-3 py-2 border-b bg-slate-50 flex justify-between items-center text-xs">
+                            <span class="font-bold">Editor de Minuta</span>
+                            <div class="flex gap-1.5">
+                                <button onclick="validarTextoMinuta()" class="px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded font-semibold">Validar</button>
+                                <button onclick="copiarTexto(el('editorMinuta').value,'Minuta')" class="px-2.5 py-1 bg-blue-600 text-white rounded font-semibold">Copiar</button>
+                                <button onclick="if(confirm('Limpar editor?')){el('editorMinuta').value='';salvarRascunhoMinuta();validarTextoMinuta();}" class="px-2 text-slate-400 hover:text-red-500"><i class="fa-solid fa-eraser"></i></button>
+                            </div>
+                        </div>
+                        <textarea id="editorMinuta" oninput="salvarRascunhoMinuta()" class="flex-1 p-4 resize-none outline-none text-sm leading-relaxed" placeholder="Selecione um modelo ou redija o despacho..."></textarea>
+                        <div id="painelValidacao" class="border-t bg-slate-50 p-2.5 text-xs space-y-1 max-h-36 overflow-y-auto"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. INSTRUÇÃO & PRAZOS -->
+        <section id="instrucao" class="tab-content max-w-7xl mx-auto h-full overflow-y-auto">
+            <div class="mb-4 border-b pb-3">
+                <h2 class="text-xl font-bold">Instrução Processual, Prazos & Roteamento</h2>
+                <p class="text-slate-500 text-xs">Checklists legais (Lei nº 20.756/2020 e LRF), calculadora de períodos e competências internas.</p>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 pb-8">
+                <div class="lg:col-span-7 bg-white rounded-xl border p-4">
+                    <div class="flex justify-between items-center mb-3 pb-2 border-b">
+                        <span class="font-bold text-sm">Checklist de Instrução</span>
+                        <div class="flex gap-1.5">
+                            <select id="selectChecklist" onchange="renderizarChecklist()" class="px-2.5 py-1 border rounded text-xs font-semibold bg-slate-50">
+                                <option value="cessao">Cessão / Disposição</option>
+                                <option value="capacitacao">Licença Capacitação</option>
+                                <option value="bancohoras">Banco de Horas / Eleitoral</option>
+                            </select>
+                            <button onclick="resetarChecklistAtual()" class="px-2 py-1 border rounded text-xs text-slate-500 hover:text-red-600"><i class="fa-solid fa-rotate-right"></i></button>
+                        </div>
+                    </div>
+                    <div class="w-full bg-slate-100 h-1.5 rounded-full mb-3"><div id="barraProgressoCheck" class="bg-sky-600 h-full rounded-full transition-all"></div></div>
+                    <div id="itensChecklist" class="space-y-2"></div>
+                </div>
+                <div class="lg:col-span-5 space-y-4">
+                    <div class="bg-white rounded-xl border p-4 text-xs space-y-3">
+                        <h3 class="font-bold text-sm border-b pb-2">Calculadora de Períodos</h3>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="date" id="calcDataIni" onchange="calcularPeriodo()" class="px-2 py-1.5 border rounded">
+                            <div class="flex gap-1">
+                                <input type="number" id="calcDias" value="30" oninput="calcularPeriodo()" class="w-full px-2 py-1.5 border rounded">
+                                <button onclick="el('calcDias').value=30;calcularPeriodo()" class="px-2 bg-slate-100 rounded font-bold">30</button>
+                                <button onclick="el('calcDias').value=60;calcularPeriodo()" class="px-2 bg-slate-100 rounded font-bold">60</button>
+                                <button onclick="el('calcDias').value=90;calcularPeriodo()" class="px-2 bg-slate-100 rounded font-bold">90</button>
+                            </div>
+                        </div>
+                        <div id="resultadoCalc" class="bg-indigo-50 border border-indigo-100 rounded p-2.5 text-indigo-900"></div>
+                        <div class="pt-2 border-t grid grid-cols-2 gap-2">
+                            <input type="date" id="diffIni" onchange="calcularDiferencaDatas()" class="px-2 py-1 border rounded">
+                            <input type="date" id="diffFim" onchange="calcularDiferencaDatas()" class="px-2 py-1 border rounded">
+                        </div>
+                        <p id="resultadoDiff" class="font-semibold text-slate-600"></p>
+                    </div>
+                    <div id="roteador-box" class="bg-white rounded-xl border p-4 space-y-2 text-xs"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. ANOTAÇÕES -->
+        <section id="anotacoes" class="tab-content max-w-7xl mx-auto h-full">
+            <div class="flex justify-between items-end mb-4 border-b pb-3">
+                <div><h2 class="text-xl font-bold">Caderno de Anotações</h2><p class="text-slate-500 text-xs">Múltiplos rascunhos salvos automaticamente.</p></div>
+                <div class="flex items-center gap-2">
+                    <span id="status-salvamento" class="text-xs text-emerald-600 font-bold opacity-0 transition-opacity">✓ Salvo</span>
+                    <button onclick="novaNota()" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">+ Nova Nota</button>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 flex-1 min-h-0 pb-2">
+                <div class="md:col-span-3 bg-white rounded-xl border flex flex-col overflow-hidden">
+                    <input id="buscaNotas" oninput="renderizarListaNotas()" placeholder="Filtrar notas..." class="m-2 px-2.5 py-1.5 text-xs border rounded">
+                    <div id="listaNotasLateral" class="flex-1 overflow-y-auto divide-y"></div>
+                </div>
+                <div class="md:col-span-9 bg-white rounded-xl border flex flex-col overflow-hidden">
+                    <div class="p-2.5 border-b bg-slate-50 flex items-center gap-2">
+                        <input id="tituloNotaAtiva" oninput="atualizarNotaAtiva()" placeholder="Título..." class="flex-1 bg-transparent font-bold text-sm outline-none">
+                        <button onclick="copiarTexto(el('campoAnotacoes').value,'Nota')" class="px-2.5 py-1 bg-white border rounded text-xs">Copiar</button>
+                        <button onclick="excluirNotaAtiva()" class="px-2 text-slate-400 hover:text-red-600"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                    <textarea id="campoAnotacoes" oninput="atualizarNotaAtiva()" class="flex-1 p-4 resize-none outline-none text-sm leading-relaxed" placeholder="Escreva seus rascunhos..."></textarea>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. RAMAIS -->
+        <section id="ramais" class="tab-content max-w-6xl mx-auto h-full">
+            <div class="flex justify-between items-end mb-4 border-b pb-3">
+                <div><h2 class="text-xl font-bold">Diretório de Ramais</h2><p class="text-slate-500 text-xs">Consulte por servidor, subunidade (DEB, CFF, FOP, DGI) ou ramal.</p></div>
+                <button onclick="abrirModalRamal()" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">+ Contato</button>
+            </div>
+            <div class="bg-white rounded-xl border flex-1 flex flex-col overflow-hidden">
+                <input id="buscaRamal" onkeyup="filtrarRamais()" placeholder="Buscar nome, lotação, subunidade ou ramal..." class="m-2.5 px-3 py-1.5 text-xs border rounded-lg">
+                <div class="overflow-y-auto flex-1">
+                    <table class="w-full text-left text-xs">
+                        <thead class="sticky top-0 bg-slate-50 border-b text-[10px] uppercase text-slate-500">
+                            <tr><th class="p-3">Nome</th><th class="p-3">Lotação</th><th class="p-3">Subunidade / Assunto</th><th class="p-3">Sigla</th><th class="p-3">Ramal</th><th class="p-3 w-16 text-center">Ações</th></tr>
+                        </thead>
+                        <tbody id="listaRamais" class="divide-y"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 7. PAUSAS -->
+        <section id="pausas" class="tab-content max-w-7xl mx-auto h-full overflow-y-auto">
+            <div class="flex justify-between items-end mb-5 border-b pb-3">
+                <div><h2 class="text-xl font-bold">Pausas Ativas & Saúde Ocupacional</h2><p class="text-slate-500 text-xs">Cronômetros guiados para descanso visual, osteomuscular e respiração 4-7-8.</p></div>
+                <button onclick="alternarAlertaExpediente()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border bg-white hover:bg-emerald-50"><i class="fa-regular fa-bell mr-1"></i><span id="txtAlerta50">Lembrete 50 min</span></button>
+            </div>
+            <div id="cards-pausas" class="grid grid-cols-1 md:grid-cols-3 gap-5 pb-10"></div>
+        </section>
+    </main>
+
+    <!-- Modais Compactos -->
+    <!-- MODAL / OVERLAY COM IFRAME EMBUTIDO GLOBAL -->
+    <div id="modalIframeGlobal" onclick="if(event.target===this){fecharIframeGlobal();}" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center z-50 p-2 sm:p-5">
+        <div id="caixaIframeGlobal" class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full h-full max-w-[96vw] max-h-[94vh] flex flex-col overflow-hidden transition-all">
+            <div class="px-4 py-2.5 bg-slate-800 text-white flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <i class="fa-solid fa-window-restore text-blue-400 text-sm"></i>
+                    <h3 id="tituloIframeGlobal" class="font-bold text-xs sm:text-sm truncate">Sistema</h3>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="el('iframeGlobal').src = el('iframeGlobal').src" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-medium flex items-center gap-1" title="Recarregar conteúdo"><i class="fa-solid fa-rotate-right"></i> <span class="hidden sm:inline">Recarregar</span></button>
+                    <button onclick="alternarMaxIframe()" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-medium flex items-center gap-1" title="Expandir / Restaurar tamanho"><i class="fa-solid fa-expand"></i></button>
+                    <a id="linkExternoIframe" href="#" target="_blank" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-[11px] font-medium flex items-center gap-1" title="Abrir em nova guia caso o site bloqueie iframes"><i class="fa-solid fa-up-right-from-square"></i> <span class="hidden sm:inline">Nova Guia</span></a>
+                    <button onclick="fecharIframeGlobal()" class="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-[11px] font-bold flex items-center gap-1" title="Fechar (Esc)"><i class="fa-solid fa-xmark"></i> Fechar</button>
+                </div>
+            </div>
+            <iframe id="iframeGlobal" src="about:blank" class="w-full flex-1 border-0 bg-white"></iframe>
+        </div>
+    </div>
+
+    <div id="modalAtalho" class="fixed inset-0 bg-slate-900/40 hidden items-center justify-center z-40 p-4">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-sm p-4 space-y-2.5 text-xs">
+            <h3 class="font-bold text-sm border-b pb-2">Novo Atalho</h3>
+            <div class="grid grid-cols-4 gap-2">
+                <input id="atIco" value="🔗" class="px-2 py-1.5 border rounded text-center">
+                <select id="atCat" class="col-span-2 px-2 py-1.5 border rounded bg-white"><option>Sistemas</option><option>Consultas</option><option>Planilhas</option><option>IA</option><option>Correição</option><option>Comunicação</option><option>Ferramentas PDF</option><option>Portais</option></select>
+                <input id="atKey" maxlength="1" placeholder="Z" class="px-2 py-1.5 border rounded text-center uppercase font-mono">
+            </div>
+            <input id="atTitle" placeholder="Título *" class="w-full px-2.5 py-1.5 border rounded">
+            <input id="atHref" placeholder="https://... *" class="w-full px-2.5 py-1.5 border rounded font-mono">
+            <input id="atDesc" placeholder="Descrição curta" class="w-full px-2.5 py-1.5 border rounded">
+            <div class="flex justify-end gap-2 pt-2"><button onclick="fecharModal('modalAtalho')" class="px-3 py-1.5 rounded hover:bg-slate-100">Cancelar</button><button onclick="salvarNovoAtalho()" class="px-3 py-1.5 rounded bg-blue-600 text-white font-semibold">Salvar</button></div>
+        </div>
+    </div>
+
+    <div id="modalRamal" class="fixed inset-0 bg-slate-900/40 hidden items-center justify-center z-40 p-4">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-sm p-4 space-y-2.5 text-xs">
+            <h3 id="tituloModalRamal" class="font-bold text-sm border-b pb-2">Contato / Ramal</h3>
+            <input type="hidden" id="ramalEditIdx" value="-1">
+            <input id="rmNome" placeholder="Nome do Servidor *" class="w-full px-2.5 py-1.5 border rounded">
+            <input id="rmLotacao" placeholder="Lotação" class="w-full px-2.5 py-1.5 border rounded">
+            <div class="grid grid-cols-3 gap-2">
+                <input id="rmAssunto" placeholder="Subunidade (DEB, CFF...)" class="col-span-2 px-2.5 py-1.5 border rounded">
+                <input id="rmSigla" placeholder="GI-GEDEP" class="px-2 py-1.5 border rounded uppercase">
+            </div>
+            <input id="rmNumero" placeholder="Ramal *" class="w-full px-2.5 py-1.5 border rounded font-mono">
+            <div class="flex justify-end gap-2 pt-2"><button onclick="fecharModal('modalRamal')" class="px-3 py-1.5 rounded hover:bg-slate-100">Cancelar</button><button onclick="salvarRamalModal()" class="px-3 py-1.5 rounded bg-blue-600 text-white font-semibold">Salvar</button></div>
+        </div>
+    </div>
+
+    <script>
+        const el = id => document.getElementById(id);
+        const hojeISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().split('T')[0]; };
+        const fmtBR = s => s && s.includes('-') ? s.split('-').reverse().join('/') : '';
+        const abrirModal = id => { el(id).classList.remove('hidden'); el(id).classList.add('flex'); };
+        const fecharModal = id => { el(id).classList.add('hidden'); el(id).classList.remove('flex'); };
+
+        function abrirIframeGlobal(url, titulo) { el('tituloIframeGlobal').textContent = titulo || 'Sistema'; el('linkExternoIframe').href = url; el('iframeGlobal').src = url; abrirModal('modalIframeGlobal'); }
+        function fecharIframeGlobal() { fecharModal('modalIframeGlobal'); el('iframeGlobal').src = 'about:blank'; }
+        function alternarMaxIframe() { const cx = el('caixaIframeGlobal'), m = el('modalIframeGlobal'); cx.classList.toggle('max-w-[96vw]'); cx.classList.toggle('max-h-[94vh]'); cx.classList.toggle('rounded-xl'); m.classList.toggle('p-2'); m.classList.toggle('sm:p-5'); }
+
+        document.addEventListener('keydown', e => { 
+            if (e.key === 'Escape') {
+                if (!el('modalIframeGlobal').classList.contains('hidden')) { e.preventDefault(); e.stopImmediatePropagation(); fecharIframeGlobal(); return; }
+                if (!el('modalAtalho').classList.contains('hidden')) { e.preventDefault(); e.stopImmediatePropagation(); fecharModal('modalAtalho'); return; }
+                if (!el('modalRamal').classList.contains('hidden')) { e.preventDefault(); e.stopImmediatePropagation(); fecharModal('modalRamal'); return; }
+            }
+            if (['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName) || e.ctrlKey || e.metaKey) return;
+            if (e.key === '/') { const i = document.querySelector('.tab-content.active input'); if (i) { e.preventDefault(); i.focus(); } return; }
+            if (e.key.length === 1 && (el('atalhos').classList.contains('active') || e.altKey)) {
+                const a = atalhosDados.find(x => x.key && x.key.toUpperCase() === e.key.toUpperCase());
+                if (a) { e.preventDefault(); abrirIframeGlobal(a.href, a.title); }
+            }
+        });
+
+        function toast(msg) {
+            const d = document.createElement('div');
+            d.className = 'bg-slate-800 text-white text-xs px-3.5 py-2 rounded-lg shadow-lg transition-opacity';
+            d.textContent = msg; el('toast-container').appendChild(d);
+            setTimeout(() => { d.classList.add('opacity-0'); setTimeout(() => d.remove(), 300); }, 2200);
+        }
+        const copiarTexto = (t, r = 'Texto') => t && navigator.clipboard.writeText(t).then(() => toast(`${r} copiado!`));
+        function bip(f = 660, d = 0.18) {
+            try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = 0.06; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + d); } catch (_) {}
+        }
+
+        // Navegação Lateral
+        const TABS = [
+            ['atalhos', 'fa-link', 'Atalhos', ''], ['agenda', 'fa-calendar-check', 'Agenda & SEI', 'badge-agenda'],
+            ['minutas', 'fa-file-signature text-indigo-600', 'Minutas & Validador', ''], ['instrucao', 'fa-scale-balanced text-sky-600', 'Instrução & Prazos', ''],
+            ['anotacoes', 'fa-note-sticky text-amber-500', 'Anotações', 'badge-notas'], ['ramais', 'fa-phone', 'Ramais', ''],
+            ['pausas', 'fa-spa text-emerald-600', 'Pausas & Bem-Estar', 'dot-alerta-pausa']
+        ];
+        el('nav-menu').innerHTML = TABS.map(([id, ico, lbl, bdg], i) => `
+            <button onclick="switchTab('${id}',this)" data-tab="${id}" class="aba-btn w-full text-left px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between ${i===0?'bg-blue-50 text-blue-700':'text-slate-600 hover:bg-slate-50'}">
+                <span><i class="fa-solid ${ico} w-5"></i> ${lbl}</span>
+                ${bdg ? `<span id="${bdg}" class="${bdg.includes('dot')?'hidden w-2 h-2 rounded-full bg-emerald-500 animate-ping':'text-[10px] font-bold px-1.5 rounded-full bg-slate-100 text-slate-600'}"></span>` : ''}
+            </button>`).join('');
+
+        function switchTab(id, btn) {
+            document.querySelectorAll('.tab-content').forEach(s => s.classList.remove('active'));
+            el(id).classList.add('active');
+            document.querySelectorAll('.aba-btn').forEach(b => b.className = 'aba-btn w-full text-left px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between text-slate-600 hover:bg-slate-50');
+            (btn || document.querySelector(`[data-tab="${id}"]`)).className = 'aba-btn w-full text-left px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between bg-blue-50 text-blue-700';
+
+            // Fecha menu responsivo se estiver aberto (ao clicar em uma aba)
+            document.body.classList.remove('menu-aberto');
+        }
+
+        function atualizarBadgeBackup() {
+            const b = el('badge-backup'), dt = localStorage.getItem('gedep_ultimo_backup');
+            if (!dt) return;
+            const d = Math.floor((Date.now() - new Date(dt)) / 86400000);
+            b.textContent = d === 0 ? 'Hoje' : `Há ${d}d`;
+            b.className = `text-[9px] font-semibold px-1.5 py-0.5 rounded ${d <= 7 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`;
+        }
+
+        // 1. ATALHOS
+        const ATALHOS_PADRAO = [
+            { ico:"📂", cat:"Sistemas", title:"SEI Goiás", key:"S", desc:"Tramitação de processos.", href:"https://sei.go.gov.br/sei/" },
+            { ico:"📰", cat:"Consultas", title:"Diário Oficial", key:"O", desc:"Publicações oficiais do Estado.", href:"https://diariooficial.abc.go.gov.br/" },
+            { ico:"✦", cat:"IA", title:"Gemini", key:"G", desc:"Assistente de IA e apoio técnico.", href:"https://gemini.google.com/" },
+            { ico:"👥", cat:"Sistemas", title:"Sistema RH – Web", key:"R", desc:"Consultas do sistema RH web.", href:"https://docandreluiz.github.io/rh/" },
+            { ico:"🖥️", cat:"Sistemas", title:"Sistema RH – Local", key:"L", desc:"Versão local no computador.", href:"file:///C:/Users/andre.mgomes/Downloads/Sistema%20RH/sistemarh.html", external:false },
+            { ico:"📊", cat:"Planilhas", title:"Controle de Processos", key:"C", desc:"Planilha M365 de acompanhamento.", href:"https://goiasgovbr-my.sharepoint.com/:x:/g/personal/michele_antunes_fornecedores_goias_gov_br/IQCtbbMW5CxoTI3NXYkSJjh9AYEqqJrBsmrWOT4rYpqbMSc?rtime=VFjQZ9jg3kg" },
+            { ico:"🔎", cat:"IA", title:"Vertex AI Search", key:"V", desc:"Pesquisa inteligente.", href:"https://vertexaisearch.cloud.google.com/u/6/home/cid/f6662f64-9949-4edb-8196-8edee0da3d62?hl=pt_BR" },
+            { ico:"✉️", cat:"Comunicação", title:"E-mail Goiás", key:"M", desc:"Correio institucional.", href:"https://mail.goias.gov.br/" },
+            { ico:"⚖️", cat:"Correição", title:"CGE – Corregedoria", key:"K", desc:"Portal de correição.", href:"http://www.cge.go.gov.br/corregedoria/" },
+            { ico:"📋", cat:"Correição", title:"SISPAC", key:"P", desc:"Procedimentos correcionais / Nada Consta.", href:"https://www.sispac.go.gov.br/" },
+            { ico:"🔢", cat:"Planilhas", title:"Seq. de Portarias", key:"N", desc:"Controle de portarias DGI.", href:"https://goiasgovbr-my.sharepoint.com/:x:/r/personal/magda_caetano_fornecedores_goias_gov_br/_layouts/15/Doc.aspx?sourcedoc=%7BB8E1D737-5181-444C-A2AF-6D2182008CE3%7D&file=04.Sequencial%20de%20Portarias%20DGI.xlsx" },
+            { ico:"💬", cat:"Comunicação", title:"WhatsApp Web", key:"W", desc:"Comunicação rápida.", href:"https://web.whatsapp.com/" },
+            { ico:"📎", cat:"Ferramentas PDF", title:"Juntar PDF", key:"J", desc:"Mesclar arquivos PDF.", href:"https://www.ilovepdf.com/pt/juntar_pdf" },
+            { ico:"🔤", cat:"Ferramentas PDF", title:"OCR de PDF", key:"T", desc:"Reconhecimento de texto.", href:"https://www.ilovepdf.com/pt/ocr-pdf" },
+            { ico:"🏢", cat:"Portais", title:"Portal do Servidor", key:"A", desc:"Serviços GOINFRA.", href:"https://portaldoservidor.goinfra.go.gov.br/" },
+            { ico:"🛣️", cat:"Portais", title:"GOINFRA", key:"I", desc:"Site institucional.", href:"https://www.goinfra.go.gov.br" },
+            { ico:"🧩", cat:"Portais", title:"Aplicações Expresso", key:"X", desc:"Serviços do Governo de Goiás.", href:"https://aplicacoes.expresso.go.gov.br/" }
+        ];
+        let atalhosDados = JSON.parse(localStorage.getItem('gedep_atalhos_v2')) || ATALHOS_PADRAO;
+        let favoritosKeys = JSON.parse(localStorage.getItem('gedep_favoritos')) || ["S", "C", "N", "P"];
+
+        function toggleFav(e, k) {
+            e.preventDefault(); e.stopPropagation();
+            favoritosKeys = favoritosKeys.includes(k) ? favoritosKeys.filter(x => x !== k) : [...favoritosKeys, k];
+            localStorage.setItem('gedep_favoritos', JSON.stringify(favoritosKeys)); renderizarAtalhos();
+        }
+
+        function cardAtalho(a, idx, favSec) {
+            const isF = favoritosKeys.includes(a.key);
+            return `<a href="${a.href}" onclick="event.preventDefault(); abrirIframeGlobal('${a.href}', '${a.title}')" class="atalho-card flex items-center gap-2.5 p-2.5 rounded-xl border ${favSec?'bg-amber-50/40 border-amber-200':'bg-white'} hover:border-blue-400 shadow-sm group cursor-pointer" data-busca="${a.title} ${a.desc} ${a.cat}">
+                <div class="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-base shrink-0">${a.ico}</div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex justify-between items-center"><h4 class="font-bold text-xs truncate">${a.title}</h4>
+                        <div class="flex items-center gap-1">
+                            ${a.custom ? `<button onclick="event.preventDefault();event.stopPropagation();atalhosDados.splice(${idx},1);localStorage.setItem('gedep_atalhos_v2',JSON.stringify(atalhosDados));renderizarAtalhos();" class="text-[10px] text-slate-300 hover:text-red-500">✕</button>` : ''}
+                            <button onclick="toggleFav(event,'${a.key}')" class="text-[11px] ${isF?'text-amber-400':'text-slate-300 opacity-0 group-hover:opacity-100'}">★</button>
+                            ${a.key ? `<span class="text-[9px] font-mono bg-slate-100 px-1 rounded border">${a.key}</span>` : ''}
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-slate-500 truncate">${a.desc}</p>
+                </div></a>`;
+        }
+        function renderizarAtalhos() {
+            const c = el('containerAtalhos'), favs = atalhosDados.map((a,i)=>({a,i})).filter(x=>favoritosKeys.includes(x.a.key)), cats = {};
+            atalhosDados.forEach((a,i) => (cats[a.cat] = cats[a.cat] || []).push({a,i}));
+            c.innerHTML = (favs.length ? `<div class="categoria-bloco"><h3 class="text-xs font-bold uppercase text-amber-700 mb-2">★ Favoritos</h3><div class="grid grid-cols-1 md:grid-cols-4 gap-2.5">${favs.map(x=>cardAtalho(x.a,x.i,true)).join('')}</div></div>` : '') +
+                Object.entries(cats).map(([n, l]) => `<div class="categoria-bloco"><h3 class="text-xs font-bold uppercase text-slate-600 mb-2">${n}</h3><div class="grid grid-cols-1 md:grid-cols-4 gap-2.5">${l.map(x=>cardAtalho(x.a,x.i,false)).join('')}</div></div>`).join('');
+        }
+        function filtrarGridAtalhos() {
+            const q = el('buscaAtalhos').value.toLowerCase();
+            document.querySelectorAll('.categoria-bloco').forEach(b => {
+                let v = false;
+                b.querySelectorAll('.atalho-card').forEach(c => { const ok = c.dataset.busca.toLowerCase().includes(q); c.style.display = ok ? '' : 'none'; if (ok) v = true; });
+                b.style.display = v ? '' : 'none';
+            });
+        }
+        function salvarNovoAtalho() {
+            if (!el('atTitle').value || !el('atHref').value) return alert('Informe Título e URL.');
+            atalhosDados.push({ ico:el('atIco').value||'🔗', cat:el('atCat').value, key:el('atKey').value.toUpperCase(), title:el('atTitle').value, href:el('atHref').value, desc:el('atDesc').value||el('atHref').value, custom:true });
+            localStorage.setItem('gedep_atalhos_v2', JSON.stringify(atalhosDados)); fecharModal('modalAtalho'); renderizarAtalhos(); toast('Atalho salvo!');
+        }
+
+        // 2. AGENDA & SEI
+        let agendamentos = JSON.parse(localStorage.getItem('gedep_agendamentos_v2')) || [], filtroAg = 'todos';
+        agendamentos.forEach((a, i) => { if (!a.id) a.id = Date.now() + i; if (!a.sei) a.sei = a.processo || ''; });
+        el('agData').value = hojeISO();
+        const FILTROS_AG = [['todos','Todos'],['pendentes','Pendentes'],['sei','Prazos/SEI'],['hoje','Hoje'],['atrasados','Atrasados']];
+
+        function renderizarAgendamentos() {
+            el('filtros-agenda').innerHTML = FILTROS_AG.map(([k,l]) => `<button onclick="filtroAg='${k}';renderizarAgendamentos()" class="px-2.5 py-1 rounded text-xs font-semibold ${filtroAg===k?'bg-blue-600 text-white':'bg-white border text-slate-600'}">${l}</button>`).join('');
+            agendamentos.sort((a,b) => new Date((a.data||'9999-12-31')+'T'+(a.hora||'00:00')) - new Date((b.data||'9999-12-31')+'T'+(b.hora||'00:00')));
+            const agora = new Date(), hj = hojeISO(), d7 = new Date(new Date(hj+'T00:00:00').getTime() + 7*86400000);
+            let conc = 0, pend = 0, atr = 0, prox = [];
+            agendamentos.forEach(a => {
+                const ok = a.status === 'Concluído', dt = new Date((a.data||'9999-12-31')+'T'+(a.hora||'23:59'));
+                ok ? conc++ : pend++;
+                if (!ok && a.data && dt < agora) atr++;
+                if (!ok && a.data && new Date(a.data+'T00:00:00') >= new Date(hj+'T00:00:00') && new Date(a.data+'T00:00:00') <= d7) prox.push(a);
+            });
+
+            const filt = agendamentos.filter(a => {
+                const v = a.status !== 'Concluído' && a.data && new Date(a.data+'T'+(a.hora||'23:59')) < agora;
+                return filtroAg==='todos' || (filtroAg==='pendentes'&&a.status!=='Concluído') || (filtroAg==='sei'&&(a.sei||a.tipo.includes('SEI')||a.tipo.includes('Despacho'))) || (filtroAg==='hoje'&&a.data===hj) || (filtroAg==='atrasados'&&v);
+            });
+            el('tabelaAgendamentos').innerHTML = filt.length ? filt.map(a => {
+                const ok = a.status === 'Concluído';
+                return `<tr class="${ok?'opacity-50 bg-slate-50':'hover:bg-slate-50'}">
+                    <td class="p-2 text-center"><button onclick="toggleAg(${a.id})" class="w-4 h-4 rounded border ${ok?'bg-emerald-500 text-white':'bg-white'} text-[10px]">✓</button></td>
+                    <td class="p-2 whitespace-nowrap">${fmtBR(a.data)||'—'} <span class="text-slate-400">${a.hora||''}</span></td>
+                    <td class="p-2"><span class="px-1.5 py-0.5 rounded bg-slate-100 font-semibold text-[10px]">${a.tipo}</span></td>
+                    <td class="p-2 font-mono">${a.sei ? `<button onclick="copiarTexto('${a.sei.replace(/'/g,'')}','SEI')" class="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded">${a.sei} ⧉</button>` : '—'}</td>
+                    <td class="p-2 font-medium ${ok?'line-through':''}">${a.titulo}</td>
+                    <td class="p-2"><button onclick="delAg(${a.id})" class="text-slate-300 hover:text-red-500">✕</button></td></tr>`;
+            }).join('') : `<tr><td colspan="6" class="p-6 text-center text-slate-400">Sem registros neste filtro.</td></tr>`;
+
+            el('kpis-agenda').innerHTML = [['Total',agendamentos.length,'slate'],['Pendentes',pend,'amber'],['Concluídos',conc,'emerald'],['Atrasados',atr,'red']].map(([l,v,c]) => `<div class="bg-${c}-50 border border-${c}-100 p-2.5 rounded-xl text-center"><span class="text-[10px] font-bold uppercase text-${c}-600 block">${l}</span><span class="text-xl font-black text-${c}-800">${v}</span></div>`).join('');
+            el('badge-agenda').textContent = pend;
+            el('lista-proximos').innerHTML = prox.length ? prox.map(p => `<div class="p-2 border rounded-lg bg-slate-50"><div class="font-bold truncate">${fmtBR(p.data).slice(0,5)} • ${p.titulo}</div><div class="text-[10px] text-slate-500">${p.tipo}${p.sei?' • '+p.sei:''}</div></div>`).join('') : '<p class="text-slate-400 text-center py-4">Sem prazos nos próximos 7 dias.</p>';
+        }
+        function adicionarAgendamento() {
+            if (!el('agTitulo').value.trim()) return alert('Informe a demanda.');
+            agendamentos.push({ id:Date.now(), data:el('agData').value, hora:el('agHora').value, tipo:el('agTipo').value, sei:el('agSei').value.trim(), titulo:el('agTitulo').value.trim(), status:'Pendente' });
+            localStorage.setItem('gedep_agendamentos_v2', JSON.stringify(agendamentos)); el('agTitulo').value=''; el('agSei').value=''; renderizarAgendamentos();
+        }
+        function toggleAg(id) { const a = agendamentos.find(x=>x.id===id); if(a){ a.status = a.status==='Concluído'?'Pendente':'Concluído'; localStorage.setItem('gedep_agendamentos_v2',JSON.stringify(agendamentos)); renderizarAgendamentos(); } }
+        function delAg(id) { if(confirm('Excluir item?')){ agendamentos = agendamentos.filter(x=>x.id!==id); localStorage.setItem('gedep_agendamentos_v2',JSON.stringify(agendamentos)); renderizarAgendamentos(); } }
+
+        // 3. MINUTAS & VALIDADOR
+        const SNIPPETS = [
+            { t:"Cessão / Disposição à Presidência", ato:"CESSAO", dest:"DGI", tx:"Tratam os autos de solicitação de cessão do(a) servidor(a) [NOME COMPLETO], inscrito(a) no CPF nº [000.000.000-00], ocupante do cargo de [CARGO], para atuar junto ao(à) [ÓRGÃO], com ônus para a origem, até 31/12/2026.\n\nConferidos os requisitos da Lei Estadual nº 20.756/2020, a regularidade disciplinar e a ausência das vedações do art. 21 da Lei de Responsabilidade Fiscal, submetem-se os autos à Diretoria de Gestão Integrada para anuência conjunta e envio ao Gabinete da Presidência." },
+            { t:"Licença para Capacitação", ato:"LICCAP", dest:"DEB", tx:"Trata-se de requerimento do(a) servidor(a) [NOME COMPLETO], CPF nº [000.000.000-00], cargo [CARGO], pleiteando Licença para Capacitação por [30/60/90] dias a partir de [dd/mm/aaaa], conforme a Lei Estadual nº 20.756/2020.\n\nEncaminhem-se os autos à subunidade de Direitos e Benefícios para aferição do quinquênio e carga horária." },
+            { t:"Folga Eleitoral (Envio Simultâneo)", ato:"BHORAS", dest:"CFF", tx:"Encaminham-se os autos simultaneamente às subunidades de Controle de Frequência e Férias, Folha de Pagamento e Direitos e Benefícios, para registro dos dias de dispensa eleitoral do(a) servidor(a) [NOME COMPLETO], CPF nº [000.000.000-00], conforme certidão anexada." },
+            { t:"Consulta Nada Consta (SISPAC/CGE)", ato:"CORREC", dest:"CGE", tx:"Solicita-se certidão de regularidade disciplinar (Nada Consta) em nome de [NOME COMPLETO], CPF nº [000.000.000-00], para instrução de movimentação na Agência Goiana de Infraestrutura e Transportes." },
+            { t:"Notificação Funcional (Art. 12 Reg.)", ato:"DESP", dest:"DEB", tx:"Nos termos do art. 12 do Regulamento aprovado pelo Decreto Estadual nº 10.868/2026, notifique-se o(a) servidor(a) [NOME COMPLETO], CPF nº [000.000.000-00], para ciência do Despacho nº [0.000] e manifestação em [X] dias." }
+        ];
+        el('lista-snippets').innerHTML = SNIPPETS.map((s,i) => `<button onclick="carregarSnippet(${i})" class="w-full text-left p-2.5 rounded-lg border hover:border-indigo-400 hover:bg-indigo-50/30"><div class="font-bold text-xs">${s.t}</div><p class="text-[11px] text-slate-500 truncate mt-0.5">${s.tx}</p></button>`).join('');
+        function carregarSnippet(i) { const s = SNIPPETS[i]; el('editorMinuta').value = s.tx; el('metaAto').value = s.ato; el('metaDestino').value = s.dest; salvarRascunhoMinuta(); atualizarMetadado(); validarTextoMinuta(); }
+        function atualizarMetadado() { el('metaPreview').textContent = `${(el('metaAutor').value||'ANDRE').toUpperCase()}@${fmtBR(hojeISO())} | ATO:${el('metaAto').value} | DEST:${el('metaDestino').value}`; }
+        function copiarMetadado(ins) { const c = el('metaPreview').textContent; if (ins) { el('editorMinuta').value = (el('editorMinuta').value.trim() ? el('editorMinuta').value.trim()+'\n\n' : '') + `[${c}]`; salvarRascunhoMinuta(); } else copiarTexto(c, 'Código'); }
+        function salvarRascunhoMinuta() { localStorage.setItem('gedep_minuta_atual', el('editorMinuta').value); }
+        function validarTextoMinuta() {
+            const t = el('editorMinuta').value, av = [];
+            if (!t.trim()) { el('painelValidacao').innerHTML = '<span class="text-slate-400">Clique em Validar após redigir a minuta.</span>'; return; }
+            if (/\bsist[êe]mic[oa]s?\b/i.test(t)) av.push('Evite "sistêmico(a)": prefira institucional, estrutural ou integrado.');
+            if (/\b(vai estar|vamos estar|estaremos encaminhando)\b/i.test(t)) av.push('Gerundismo detectado: prefira forma verbal direta.');
+            if (/\b(?:nº|n\.º|n°)\s*\d{4,}\b/i.test(t)) av.push('Número de 4+ dígitos sem ponto separador (use nº 3.901, sem sigla ao final).');
+            if (/\[.*?\]/.test(t)) av.push('Existem lacunas entre colchetes [...] pendentes de preenchimento.');
+            if (/Presidência/i.test(t) && !/\d{3}\.\d{3}\.\d{3}-\d{2}/.test(t)) av.push('À Presidência: inclua Nome Completo, CPF formatado e Cargo.');
+            const sigs = {GOINFRA:"Agência Goiana de Infraestrutura",SEAD:"Secretaria de Estado da Administração",CGE:"Controladoria-Geral",LRF:"Lei de Responsabilidade Fiscal",DGI:"Diretoria de Gestão Integrada",DEB:"Direitos e Benefícios",CFF:"Controle de Frequência",FOP:"Folha de Pagamento"};
+            const soltas = Object.entries(sigs).filter(([s,e]) => new RegExp(`\\b${s}\\b`).test(t) && !t.toLowerCase().includes(e.toLowerCase())).map(x=>x[0]);
+            if (soltas.length) av.push(`Siglas sem forma por extenso: ${soltas.join(', ')}.`);
+            el('painelValidacao').innerHTML = av.length ? av.map(m => `<div class="px-2 py-1 rounded bg-amber-50 border border-amber-200 text-amber-900">⚠️ ${m}</div>`).join('') : '<div class="text-emerald-700 font-semibold">✓ Texto em conformidade institucional!</div>';
+        }
+
+        // 4. INSTRUÇÃO, CALCULADORA & ROTEADOR
+        const CHECKLISTS = {
+            cessao: ["Ofício do titular cessionário com prazo e justificativa","Qualificação Pessoa Física: Nome completo, CPF e cargo","Requisitos da Lei Estadual nº 20.756/2020 e estágio probatório","Definição de ônus e reembolso (FOP/DGI)","Nada Consta correcional (SISPAC/CGE)","Vedação do art. 21 da LRF conferida","Anuência da chefia, assinatura conjunta DGI e despacho à Presidência"],
+            capacitacao: ["Requerimento em múltiplos de 30 dias","Comprovante de matrícula/aceite e carga horária","Pertinência temática com atribuições na GOINFRA","Quinquênio aquisitivo aferido (DEB)","Anuência da chefia imediata e limite simultâneo da unidade"],
+            bancohoras: ["Ateste formal da chefia no espelho de ponto (CFF)","Certidão oficial da Justiça Eleitoral (se folga eleitoral)","Conferência de saldo e validade","Comunicação simultânea CFF, FOP e DEB quando aplicável"]
+        };
+        let estadoCheck = JSON.parse(localStorage.getItem('gedep_checklists')) || {};
+        function renderizarChecklist() {
+            const tp = el('selectChecklist').value, its = CHECKLISTS[tp], m = estadoCheck[tp] || [];
+            el('itensChecklist').innerHTML = its.map((tx, i) => `<label onclick="toggleCheck('${tp}',${i})" class="flex items-center gap-2.5 p-2.5 rounded-lg border cursor-pointer text-xs ${m.includes(i)?'bg-emerald-50 border-emerald-200 line-through text-emerald-800':'bg-slate-50'}"><input type="checkbox" ${m.includes(i)?'checked':''} class="pointer-events-none"><span>${tx}</span></label>`).join('');
+            el('barraProgressoCheck').style.width = `${Math.round((m.length/its.length)*100)}%`;
+        }
+        function toggleCheck(tp, i) { const a = estadoCheck[tp]||[]; estadoCheck[tp] = a.includes(i)?a.filter(x=>x!==i):[...a,i]; localStorage.setItem('gedep_checklists',JSON.stringify(estadoCheck)); renderizarChecklist(); }
+        function resetarChecklistAtual() { estadoCheck[el('selectChecklist').value]=[]; localStorage.setItem('gedep_checklists',JSON.stringify(estadoCheck)); renderizarChecklist(); }
+
+        el('calcDataIni').value = hojeISO();
+        function calcularPeriodo() {
+            const i = el('calcDataIni').value, n = parseInt(el('calcDias').value||'0',10);
+            if (!i || n<=0) return;
+            const dI = new Date(i+'T12:00:00'), dF = new Date(dI.getTime()+(n-1)*86400000), dR = new Date(dI.getTime()+n*86400000);
+            let u = 0; for (let d=new Date(dI); d<=dF; d.setDate(d.getDate()+1)) if (d.getDay()%6!==0) u++;
+            const f = d => fmtBR(d.toISOString().split('T')[0]);
+            el('resultadoCalc').innerHTML = `<div>Término (${n}d): <strong>${f(dF)}</strong> • Retorno: <strong>${f(dR)}</strong></div><div class="text-[10px] mt-0.5">Aprox. ${u} dias úteis no período.</div>`;
+        }
+        function calcularDiferencaDatas() {
+            const i = el('diffIni').value, f = el('diffFim').value;
+            if (i && f) el('resultadoDiff').textContent = `Intervalo inclusivo: ${Math.round((new Date(f+'T12:00:00')-new Date(i+'T12:00:00'))/86400000)+1} dia(s) corrido(s).`;
+        }
+        el('roteador-box').innerHTML = `<h3 class="font-bold text-sm border-b pb-1.5">Roteamento de Subunidades</h3>` + [
+            ['DEB (Direitos e Benefícios)','Licenças, averbações, abono de permanência e benefícios.'],
+            ['CFF (Frequência e Férias)','Ponto, banco de horas, folga eleitoral e férias.'],
+            ['FOP (Folha de Pagamento)','Implantação financeira, reembolso de cessão e fichas.'],
+            ['DGI (Gestão Integrada)','Assinatura conjunta, portarias, impacto LRF e Presidência.']
+        ].map(([t,d]) => `<div class="p-2 bg-slate-50 rounded border"><strong class="text-blue-800">${t}:</strong> <span class="text-slate-600">${d}</span></div>`).join('');
+
+        // 5. ANOTAÇÕES
+        let notas = JSON.parse(localStorage.getItem('gedep_notas_v2'));
+        if (!notas?.length) { notas = [{ id:Date.now(), titulo:'Rascunho Geral', texto:localStorage.getItem('gedep_anotacoes')||'' }]; localStorage.setItem('gedep_notas_v2',JSON.stringify(notas)); }
+        let notaAtivaId = notas[0].id, tNota;
+        function renderizarListaNotas() {
+            const q = (el('buscaNotas').value||'').toLowerCase();
+            el('badge-notas').textContent = notas.length;
+            el('listaNotasLateral').innerHTML = notas.filter(n=>(`${n.titulo} ${n.texto}`).toLowerCase().includes(q)).map(n=>`<button onclick="selecionarNota(${n.id})" class="w-full text-left p-2.5 text-xs ${n.id===notaAtivaId?'bg-blue-50 border-l-4 border-blue-600 font-bold':''}"><div class="truncate">${n.titulo||'Sem título'}</div><div class="text-[10px] text-slate-400 truncate font-normal">${n.texto||'Vazio...'}</div></button>`).join('');
+        }
+        function selecionarNota(id) { notaAtivaId = id; const n = notas.find(x=>x.id===id)||notas[0]; el('tituloNotaAtiva').value = n.titulo||''; el('campoAnotacoes').value = n.texto||''; renderizarListaNotas(); }
+        function novaNota() { const n = { id:Date.now(), titulo:`Nota #${notas.length+1}`, texto:'' }; notas.unshift(n); localStorage.setItem('gedep_notas_v2',JSON.stringify(notas)); selecionarNota(n.id); }
+        function atualizarNotaAtiva() {
+            const n = notas.find(x=>x.id===notaAtivaId); if (!n) return;
+            n.titulo = el('tituloNotaAtiva').value; n.texto = el('campoAnotacoes').value;
+            localStorage.setItem('gedep_notas_v2',JSON.stringify(notas)); localStorage.setItem('gedep_anotacoes',n.texto); renderizarListaNotas();
+            el('status-salvamento').classList.remove('opacity-0'); clearTimeout(tNota); tNota = setTimeout(()=>el('status-salvamento').classList.add('opacity-0'),1400);
+        }
+        function excluirNotaAtiva() { if (notas.length<=1) { el('campoAnotacoes').value=''; atualizarNotaAtiva(); return; } if (confirm('Excluir nota?')) { notas = notas.filter(x=>x.id!==notaAtivaId); localStorage.setItem('gedep_notas_v2',JSON.stringify(notas)); selecionarNota(notas[0].id); } }
+
+        // 6. RAMAIS
+        let listaRamaisDados = JSON.parse(localStorage.getItem('gedep_ramais')) || [
+            { nome:"Janaína Borges Silvério Teixeira", lotacao:"Diretoria de Gestão Integrada", assunto:"Diretoria / Portarias", sigla:"DGI", ramal:"1001" },
+            { nome:"Kellen Cristina de Freitas Mendes", lotacao:"Gerência de Gestão e Desenv. Pessoas", assunto:"Gerência", sigla:"GI-GEDEP", ramal:"1002" },
+            { nome:"André Luiz Martins Gomes", lotacao:"Assessoria Técnica", assunto:"Instrução SEI / Cessões", sigla:"GI-GEDEP", ramal:"1003" },
+            { nome:"Michele", lotacao:"Gestão de Pessoas", assunto:"Controle de Processos", sigla:"GI-GEDEP", ramal:"1004" },
+            { nome:"Thais", lotacao:"Gestão de Pessoas", assunto:"ART / RH", sigla:"GI-GEDEP", ramal:"1005" }
+        ];
+        function renderizarRamais() {
+            el('listaRamais').innerHTML = listaRamaisDados.map((r,i) => `<tr class="ramal-linha hover:bg-slate-50" data-busca="${r.nome} ${r.lotacao} ${r.assunto||''} ${r.sigla} ${r.ramal}"><td class="p-3 font-medium">${r.nome}</td><td class="p-3 text-slate-600">${r.lotacao}</td><td class="p-3 text-slate-500">${r.assunto||'—'}</td><td class="p-3 font-bold text-slate-500">${r.sigla}</td><td class="p-3 font-mono font-bold text-blue-600"><button onclick="copiarTexto('${r.ramal}','Ramal')">${r.ramal} ⧉</button></td><td class="p-3 text-center"><button onclick="abrirModalRamal(${i})" class="px-1 text-slate-400 hover:text-blue-600">✎</button><button onclick="if(confirm('Remover?')){listaRamaisDados.splice(${i},1);localStorage.setItem('gedep_ramais',JSON.stringify(listaRamaisDados));renderizarRamais();}" class="px-1 text-slate-400 hover:text-red-600">✕</button></td></tr>`).join('');
+        }
+        function filtrarRamais() { const q = el('buscaRamal').value.toLowerCase(); document.querySelectorAll('.ramal-linha').forEach(r => r.style.display = r.dataset.busca.toLowerCase().includes(q)?'':'none'); }
+        function abrirModalRamal(i = -1) {
+            el('ramalEditIdx').value = i; const r = i>=0 ? listaRamaisDados[i] : {nome:'',lotacao:'',assunto:'',sigla:'GI-GEDEP',ramal:''};
+            el('rmNome').value=r.nome||''; el('rmLotacao').value=r.lotacao||''; el('rmAssunto').value=r.assunto||''; el('rmSigla').value=r.sigla||''; el('rmNumero').value=r.ramal||''; abrirModal('modalRamal');
+        }
+        function salvarRamalModal() {
+            if (!el('rmNome').value || !el('rmNumero').value) return alert('Informe Nome e Ramal.');
+            const o = { nome:el('rmNome').value, lotacao:el('rmLotacao').value, assunto:el('rmAssunto').value, sigla:el('rmSigla').value.toUpperCase(), ramal:el('rmNumero').value }, i = +el('ramalEditIdx').value;
+            i>=0 ? listaRamaisDados[i]=o : listaRamaisDados.push(o); localStorage.setItem('gedep_ramais',JSON.stringify(listaRamaisDados)); fecharModal('modalRamal'); renderizarRamais();
+        }
+
+        // 7. PAUSAS INTERATIVAS
+        el('cards-pausas').innerHTML = `
+            <div class="bg-white rounded-xl border p-4 flex flex-col justify-between"><div class="space-y-2 text-xs"><div class="flex justify-between items-center"><h3 class="font-bold text-sm text-cyan-800"><i class="fa-solid fa-eye mr-1"></i> Relaxamento Ocular</h3><span id="tOc" class="font-mono font-black bg-cyan-50 text-cyan-700 px-2 py-0.5 rounded">20s</span></div><p class="text-slate-600"><strong>Regra 20-20-20:</strong> Foque a 6m de distância por 20s e pisque 10 vezes.</p></div><button onclick="timerSimples('oc',20,'tOc',this)" class="mt-4 w-full py-1.5 bg-cyan-600 text-white rounded-lg text-xs font-semibold">Iniciar 20s</button></div>
+            <div class="bg-white rounded-xl border p-4 flex flex-col justify-between"><div class="space-y-2 text-xs"><div class="flex justify-between items-center"><h3 class="font-bold text-sm text-amber-800"><i class="fa-solid fa-hand-holding-medical mr-1"></i> Pausa Muscular</h3><span id="tMu" class="font-mono font-black bg-amber-50 text-amber-700 px-2 py-0.5 rounded">45s</span></div><p class="text-slate-600">Alongue punhos, gire os ombros para trás e solte a cervical por 45s.</p></div><button onclick="timerSimples('mu',45,'tMu',this)" class="mt-4 w-full py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold">Iniciar 45s</button></div>
+            <div class="bg-white rounded-xl border p-4 flex flex-col justify-between"><div class="text-center space-y-2"><h3 class="font-bold text-sm text-emerald-800 text-left"><i class="fa-solid fa-brain mr-1"></i> Respiração 4-7-8</h3><div id="circResp" class="breath-circle w-12 h-12 mx-auto rounded-full border-2 border-emerald-500 bg-emerald-50 flex items-center justify-center font-mono text-xs font-bold">4-7-8</div><p id="stResp" class="text-xs font-semibold text-emerald-800">Inspire 4s • Segure 7s • Expire 8s</p></div><button id="btnResp" onclick="toggleResp()" class="mt-3 w-full py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold">Guiar 4 Ciclos</button></div>`;
+
+        let tPausa = {}, rInt = null, a50 = null;
+        function timerSimples(k, seg, dId, btn) {
+            if (tPausa[k]) { clearInterval(tPausa[k]); delete tPausa[k]; el(dId).textContent=seg+'s'; btn.textContent=`Iniciar ${seg}s`; return; }
+            let r = seg; btn.textContent = 'Cancelar';
+            tPausa[k] = setInterval(() => { el(dId).textContent = (--r)+'s'; if (r<=0) { clearInterval(tPausa[k]); delete tPausa[k]; el(dId).textContent=seg+'s'; btn.textContent=`Iniciar ${seg}s`; bip(740); toast('Pausa concluída!'); } }, 1000);
+        }
+        function toggleResp() {
+            const c = el('circResp'), s = el('stResp'), b = el('btnResp');
+            if (rInt) { clearInterval(rInt); rInt = null; c.style.transform='scale(1)'; c.textContent='4-7-8'; s.textContent='Inspire 4s • Segure 7s • Expire 8s'; b.textContent='Guiar 4 Ciclos'; return; }
+            let cic = 1, f = 0, t = 4; b.textContent = 'Parar';
+            const up = () => { s.textContent = `Ciclo ${cic}/4 • ${['Inspire...','Segure...','Expire...'][f]}`; c.style.transform = f===2?'scale(0.9)':'scale(1.25)'; c.textContent = t+'s'; };
+            up(); rInt = setInterval(() => { if (--t<=0) { if (f===0){f=1;t=7;} else if (f===1){f=2;t=8;} else if (++cic>4){toggleResp();bip(680);toast('Respiração concluída!');return;} else {f=0;t=4;} bip(520,0.07); } up(); }, 1000);
+        }
+        function alternarAlertaExpediente() {
+            if (a50) { clearInterval(a50); a50=null; el('dot-alerta-pausa').classList.add('hidden'); el('txtAlerta50').textContent='Lembrete 50 min'; toast('Alerta desativado.'); return; }
+            el('dot-alerta-pausa').classList.remove('hidden'); el('txtAlerta50').textContent='Ativo (50 min)'; toast('Alerta de 50 min ativado!');
+            a50 = setInterval(() => { bip(600); toast('Hora de pausa rápida ergonômica!'); }, 3000000);
+        }
+
+        // 8. BACKUP EXCEL & JSON
+        function regBk() { localStorage.setItem('gedep_ultimo_backup', new Date().toISOString()); atualizarBadgeBackup(); }
+        function exportarPlanilha() {
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Nome","Lotação","Subunidade","Sigla","Ramal"],...listaRamaisDados.map(r=>[r.nome,r.lotacao,r.assunto||"",r.sigla,r.ramal])]), "Ramais");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["ID","Data","Hora","Tipo","Processo SEI","Título","Status"],...agendamentos.map(a=>[a.id,a.data||"",a.hora||"",a.tipo,a.sei||"",a.titulo,a.status])]), "Agendamentos");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["ID","Título","Texto"],...notas.map(n=>[n.id,n.titulo,n.texto])]), "Anotações");
+            XLSX.writeFile(wb, `Backup-GEDEP-${hojeISO()}.xlsx`); regBk(); toast('Excel exportado!');
+        }
+        function importarPlanilha(ev) {
+            const f = ev.target.files[0]; if (!f) return;
+            const rd = new FileReader(); rd.onload = e => {
+                const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array'});
+                if (wb.SheetNames.includes("Ramais")) { listaRamaisDados = XLSX.utils.sheet_to_json(wb.Sheets["Ramais"]).map(r=>({nome:r.Nome||"",lotacao:r.Lotação||"",assunto:r.Subunidade||"",sigla:r.Sigla||"",ramal:String(r.Ramal||"")})); localStorage.setItem('gedep_ramais',JSON.stringify(listaRamaisDados)); }
+                const sA = wb.SheetNames.find(s=>s==="Agendamentos"||s==="Agenda");
+                if (sA) { agendamentos = XLSX.utils.sheet_to_json(wb.Sheets[sA]).map((a,i)=>({id:+a.ID||Date.now()+i,data:a.Data||"",hora:a.Hora||"",tipo:a.Tipo||"Outros",sei:String(a["Processo SEI"]||""),titulo:a.Título||a.Titulo||"Item",status:a.Status||"Pendente"})); localStorage.setItem('gedep_agendamentos_v2',JSON.stringify(agendamentos)); }
+                if (wb.SheetNames.includes("Anotações")) { const j = XLSX.utils.sheet_to_json(wb.Sheets["Anotações"]); if (j.length) { notas = j.map((n,i)=>({id:+n.ID||Date.now()+i,titulo:n.Título||`Nota ${i+1}`,texto:n.Texto||""})); localStorage.setItem('gedep_notas_v2',JSON.stringify(notas)); } }
+                init(); toast('Planilha importada!');
+            }; rd.readAsArrayBuffer(f); ev.target.value = '';
+        }
+        function exportarJSON() {
+            const b = new Blob([JSON.stringify({atalhosDados,favoritosKeys,agendamentos,notas,listaRamaisDados,estadoCheck,minutaAtual:el('editorMinuta').value},null,2)],{type:'application/json'});
+            const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `Backup-GEDEP-${hojeISO()}.json`; a.click(); regBk(); toast('JSON baixado!');
+        }
+        function importarJSON(ev) {
+            const f = ev.target.files[0]; if (!f) return;
+            const rd = new FileReader(); rd.onload = e => {
+                const d = JSON.parse(e.target.result);
+                if(d.atalhosDados) localStorage.setItem('gedep_atalhos_v2',JSON.stringify(atalhosDados=d.atalhosDados));
+                if(d.favoritosKeys) localStorage.setItem('gedep_favoritos',JSON.stringify(favoritosKeys=d.favoritosKeys));
+                if(d.agendamentos) localStorage.setItem('gedep_agendamentos_v2',JSON.stringify(agendamentos=d.agendamentos));
+                if(d.notas?.length) localStorage.setItem('gedep_notas_v2',JSON.stringify(notas=d.notas));
+                if(d.listaRamaisDados) localStorage.setItem('gedep_ramais',JSON.stringify(listaRamaisDados=d.listaRamaisDados));
+                if(d.estadoCheck) localStorage.setItem('gedep_checklists',JSON.stringify(estadoCheck=d.estadoCheck));
+                if(d.minutaAtual!==undefined) localStorage.setItem('gedep_minuta_atual',d.minutaAtual);
+                init(); toast('Backup restaurado!');
+            }; rd.readAsText(f); ev.target.value = '';
+        }
+
+        function init() {
+            atualizarBadgeBackup(); renderizarAtalhos(); renderizarAgendamentos();
+            el('editorMinuta').value = localStorage.getItem('gedep_minuta_atual') || '';
+            atualizarMetadado(); validarTextoMinuta(); renderizarChecklist(); calcularPeriodo();
+            selecionarNota(notas[0].id); renderizarRamais();
+        }
+        init();
+    </script>
+</body>
+</html>
