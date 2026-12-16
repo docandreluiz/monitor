@@ -1026,7 +1026,7 @@
   <header class="app-header">
     <div class="header-inner">
       <div class="brand-group">
-        <span class="brand-badge">GEDEP • GOINFRA</span>
+        <span class="brand-badge"></span>
         <div>
           <h1 class="brand-title">Triagem do Diário Oficial (DOE-GO)</h1>
         </div>
@@ -2868,7 +2868,7 @@
 
       const dataHoje = new Date().toLocaleDateString('pt-BR');
       const lines = [
-        `*BOLETIM CONSOLIDADO GEDEP / GOINFRA — DIÁRIO OFICIAL (${dataHoje})*`,
+        `*DIÁRIO OFICIAL (${dataHoje})*`,
         `📊 *Total de ocorrências triadas:* ${state.lastMatches.length}`,
         ``
       ];
@@ -2910,7 +2910,7 @@
       state.lastMatches.forEach((m, idx) => {
         const pdfObj = state.pdfs[m.pdfKey];
         const msgLines = [
-          `*INFORMATIVO GEDEP / GOINFRA — DIÁRIO OFICIAL*`,
+          `DIÁRIO OFICIAL*`,
           `📄 *Edição:* ${m.pdfLabel} (Pág. ${m.page})`
         ];
         if (m.servidor) {
@@ -3057,7 +3057,7 @@
       const resumo = el.inputBriefSummary.value.trim() || '[Inserir resumo breve do ato]';
 
       const lines = [
-        `*INFORMATIVO GEDEP / GOINFRA — DIÁRIO OFICIAL*`,
+        `*DIÁRIO OFICIAL*`,
         `📄 *Edição:* ${edicaoNome} (Pág. ${paginasRef})`
       ];
 
