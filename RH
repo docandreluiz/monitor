@@ -424,6 +424,15 @@
             { ico:"🏢", cat:"Portais", title:"Portal do Servidor", key:"A", desc:"Serviços GOINFRA.", href:"https://portaldoservidor.goinfra.go.gov.br/" },
             { ico:"🛣️", cat:"Portais", title:"GOINFRA", key:"I", desc:"Site institucional.", href:"https://www.goinfra.go.gov.br" },
             { ico:"🧩", cat:"Portais", title:"Aplicações Expresso", key:"X", desc:"Serviços do Governo de Goiás.", href:"https://aplicacoes.expresso.go.gov.br/" }
+ {
+      "ico": "🔗",
+      "cat": "Consultas",
+      "key": "",
+      "title": "Monitoramento",
+      "href": "https://docandreluiz.github.io/monitor/",
+      "desc": "DOE",
+      "custom": true
+    }
         ];
         let atalhosDados = JSON.parse(localStorage.getItem('gedep_atalhos_v2')) || ATALHOS_PADRAO;
         let favoritosKeys = JSON.parse(localStorage.getItem('gedep_favoritos')) || ["S", "C", "N", "P"];
