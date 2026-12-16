@@ -598,11 +598,7 @@
 
         // 6. RAMAIS
         let listaRamaisDados = JSON.parse(localStorage.getItem('gedep_ramais')) || [
-            { nome:"Janaína Borges Silvério Teixeira", lotacao:"Diretoria de Gestão Integrada", assunto:"Diretoria / Portarias", sigla:"DGI", ramal:"1001" },
-            { nome:"Kellen Cristina de Freitas Mendes", lotacao:"Gerência de Gestão e Desenv. Pessoas", assunto:"Gerência", sigla:"GI-GEDEP", ramal:"1002" },
-            { nome:"André Luiz Martins Gomes", lotacao:"Assessoria Técnica", assunto:"Instrução SEI / Cessões", sigla:"GI-GEDEP", ramal:"1003" },
-            { nome:"Michele", lotacao:"Gestão de Pessoas", assunto:"Controle de Processos", sigla:"GI-GEDEP", ramal:"1004" },
-            { nome:"Thais", lotacao:"Gestão de Pessoas", assunto:"ART / RH", sigla:"GI-GEDEP", ramal:"1005" }
+            
         ];
         function renderizarRamais() {
             el('listaRamais').innerHTML = listaRamaisDados.map((r,i) => `<tr class="ramal-linha hover:bg-slate-50" data-busca="${r.nome} ${r.lotacao} ${r.assunto||''} ${r.sigla} ${r.ramal}"><td class="p-3 font-medium">${r.nome}</td><td class="p-3 text-slate-600">${r.lotacao}</td><td class="p-3 text-slate-500">${r.assunto||'—'}</td><td class="p-3 font-bold text-slate-500">${r.sigla}</td><td class="p-3 font-mono font-bold text-blue-600"><button onclick="copiarTexto('${r.ramal}','Ramal')">${r.ramal} ⧉</button></td><td class="p-3 text-center"><button onclick="abrirModalRamal(${i})" class="px-1 text-slate-400 hover:text-blue-600">✎</button><button onclick="if(confirm('Remover?')){listaRamaisDados.splice(${i},1);localStorage.setItem('gedep_ramais',JSON.stringify(listaRamaisDados));renderizarRamais();}" class="px-1 text-slate-400 hover:text-red-600">✕</button></td></tr>`).join('');
